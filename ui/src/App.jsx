@@ -50,10 +50,23 @@ function optionKey(optionIds) {
   return [...optionIds].sort().join(',')
 }
 
-function itemLabel(item) {
+function itemName(item) {
   const optionText = item.options.map((option) => option.name).join(', ')
-  const name = optionText ? `${item.name} (${optionText})` : item.name
-  return `${name} x ${item.quantity}`
+  return optionText ? `${item.name} (${optionText})` : item.name
+}
+
+function itemLabel(item) {
+  return `${itemName(item)} x ${item.quantity}`
+}
+
+function menuIdOf(item) {
+  return item.menuId ?? item.key.split(':')[0]
+}
+
+function reservedCount(cart, menuId) {
+  return cart
+    .filter((item) => menuIdOf(item) === menuId)
+    .reduce((sum, item) => sum + item.quantity, 0)
 }
 
 function stockState(count) {
@@ -104,55 +117,95 @@ function OrderPage({
   selectedOptions,
   onToggleOption,
   onAddToCart,
+  onChangeQuantity,
   cart,
+  stocks,
   total,
+  notice,
   onPlaceOrder,
 }) {
   return (
     <main>
       <section className="menu-list" aria-label="메뉴">
-        {MENUS.map((menu) => (
-          <article key={menu.id} className="menu-card">
-            <img className="menu-image" src={menu.image} alt={menu.name} />
-            <h2 className="menu-name">{menu.name}</h2>
-            <p className="menu-price">{formatPrice(menu.price)}</p>
-            <p className="menu-description">{menu.description}</p>
-            <div className="menu-options">
-              {OPTIONS.map((option) => (
-                <label key={option.id}>
-                  <input
-                    type="checkbox"
-                    checked={selectedOptions[menu.id].includes(option.id)}
-                    onChange={() => onToggleOption(menu.id, option.id)}
-                  />
-                  {`${option.name} (+${option.price.toLocaleString('ko-KR')}원)`}
-                </label>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="action-button"
-              onClick={() => onAddToCart(menu)}
-            >
-              담기
-            </button>
-          </article>
-        ))}
+        {MENUS.map((menu) => {
+          const state = stockState(stocks[menu.id])
+          const soldOut = stocks[menu.id] === 0
+          const canAdd = stocks[menu.id] - reservedCount(cart, menu.id) > 0
+          return (
+            <article key={menu.id} className="menu-card">
+              <img className="menu-image" src={menu.image} alt={menu.name} />
+              <h2 className="menu-name">{menu.name}</h2>
+              <p className="menu-price">{formatPrice(menu.price)}</p>
+              <p className="menu-description">{menu.description}</p>
+              <p className="stock-state" data-state={state}>
+                {state}
+              </p>
+              <div className="menu-options">
+                {OPTIONS.map((option) => (
+                  <label key={option.id}>
+                    <input
+                      type="checkbox"
+                      checked={selectedOptions[menu.id].includes(option.id)}
+                      onChange={() => onToggleOption(menu.id, option.id)}
+                    />
+                    {`${option.name} (+${option.price.toLocaleString('ko-KR')}원)`}
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="action-button"
+                disabled={!canAdd}
+                onClick={() => onAddToCart(menu)}
+              >
+                {soldOut ? '품절' : '담기'}
+              </button>
+            </article>
+          )
+        })}
       </section>
 
       <section className="cart" aria-label="장바구니">
         <h2>장바구니</h2>
+        {notice ? (
+          <p className="order-notice" data-type={notice.type} role="status">
+            {notice.message}
+          </p>
+        ) : null}
         <div className="cart-body">
           <div className="cart-orders">
             <ul className="cart-items">
-              {cart.map((item) => (
-                <li key={item.key}>
-                  <span className="cart-item-name">{itemLabel(item)}</span>
-                  <span className="cart-item-price">
-                    {formatPrice(item.unitPrice * item.quantity)}
-                  </span>
-                </li>
-              ))}
+              {cart.map((item) => {
+                const name = itemName(item)
+                const canIncrease =
+                  stocks[menuIdOf(item)] - reservedCount(cart, menuIdOf(item)) > 0
+                return (
+                  <li key={item.key}>
+                    <span className="cart-item-name">{name}</span>
+                    <div className="cart-qty">
+                      <button
+                        type="button"
+                        aria-label={`${name} 수량 줄이기`}
+                        onClick={() => onChangeQuantity(item.key, -1)}
+                      >
+                        -
+                      </button>
+                      <span>{item.quantity}</span>
+                      <button
+                        type="button"
+                        aria-label={`${name} 수량 늘리기`}
+                        disabled={!canIncrease}
+                        onClick={() => onChangeQuantity(item.key, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <span className="cart-item-price">
+                      {formatPrice(item.unitPrice * item.quantity)}
+                    </span>
+                  </li>
+                )
+              })}
             </ul>
           </div>
           <div className="cart-summary">
@@ -255,9 +308,11 @@ function AdminPage({ orders, stocks, onChangeStock, onAdvanceOrder }) {
           {orders.map((order) => (
             <li key={order.id} className="order-row">
               <span className="order-time">{formatDateTime(order.orderedAt)}</span>
-              <span className="order-menu">
-                {order.items.map((item) => itemLabel(item)).join(', ')}
-              </span>
+              <div className="order-menu">
+                {order.items.map((item) => (
+                  <p key={itemLabel(item)}>{itemLabel(item)}</p>
+                ))}
+              </div>
               <span className="order-price">{formatPrice(order.total)}</span>
               <span className="order-status">{order.status}</span>
               <button
@@ -286,6 +341,7 @@ function App() {
   const [stocks, setStocks] = useState(() =>
     Object.fromEntries(MENUS.map((menu) => [menu.id, 10])),
   )
+  const [notice, setNotice] = useState(null)
 
   function toggleOption(menuId, optionId) {
     setSelectedOptions((current) => {
@@ -304,7 +360,9 @@ function App() {
     const unitPrice =
       menu.price + options.reduce((sum, option) => sum + option.price, 0)
 
+    setNotice(null)
     setCart((current) => {
+      if (stocks[menu.id] - reservedCount(current, menu.id) < 1) return current
       const existing = current.find((item) => item.key === key)
       if (existing) {
         return current.map((item) =>
@@ -315,6 +373,7 @@ function App() {
         ...current,
         {
           key,
+          menuId: menu.id,
           name: menu.name,
           options,
           quantity: 1,
@@ -324,29 +383,66 @@ function App() {
     })
   }
 
+  function changeQuantity(key, delta) {
+    setNotice(null)
+    setCart((current) =>
+      current.flatMap((item) => {
+        if (item.key !== key) return [item]
+        const nextQuantity = item.quantity + delta
+        if (nextQuantity <= 0) return []
+        if (
+          delta > 0 &&
+          stocks[menuIdOf(item)] - reservedCount(current, menuIdOf(item)) < 1
+        ) {
+          return [item]
+        }
+        return [{ ...item, quantity: nextQuantity }]
+      }),
+    )
+  }
+
   function placeOrder() {
     if (cart.length === 0) return
+    const shortage = MENUS.some(
+      (menu) => reservedCount(cart, menu.id) > stocks[menu.id],
+    )
+    if (shortage) {
+      setNotice({
+        type: 'error',
+        message: '재고가 부족해 주문할 수 없습니다.',
+      })
+      return
+    }
+
     const items = cart.map((item) => ({
       name: item.name,
       options: item.options,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
     }))
-    const total = items.reduce(
+    const orderTotal = items.reduce(
       (sum, item) => sum + item.unitPrice * item.quantity,
       0,
     )
+    setStocks((current) => {
+      const next = { ...current }
+      for (const menu of MENUS) {
+        next[menu.id] -= reservedCount(cart, menu.id)
+      }
+      return next
+    })
     setOrders((current) => [
       ...current,
       {
         id: crypto.randomUUID(),
         orderedAt: new Date(),
         items,
-        total,
+        total: orderTotal,
         status: ORDER_STATUS.received,
       },
     ])
     setCart([])
+    setNotice({ type: 'success', message: '주문이 접수되었습니다.' })
   }
 
   function changeStock(menuId, delta) {
@@ -380,8 +476,11 @@ function App() {
           selectedOptions={selectedOptions}
           onToggleOption={toggleOption}
           onAddToCart={addToCart}
+          onChangeQuantity={changeQuantity}
           cart={cart}
+          stocks={stocks}
           total={total}
+          notice={notice}
           onPlaceOrder={placeOrder}
         />
       ) : (
