@@ -1,0 +1,40 @@
+CREATE TABLE IF NOT EXISTS menus (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price >= 0),
+  image TEXT NOT NULL,
+  stock INTEGER NOT NULL CHECK (stock >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS options (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  menu_id INTEGER NOT NULL REFERENCES menus (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  price INTEGER NOT NULL CHECK (price >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  ordered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  status TEXT NOT NULL DEFAULT '주문 접수' CHECK (
+    status IN ('주문 접수', '제조 중', '제조 완료')
+  ),
+  total_price INTEGER NOT NULL CHECK (total_price >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  menu_id INTEGER REFERENCES menus (id),
+  menu_name TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  line_price INTEGER NOT NULL CHECK (line_price >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS order_item_options (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_item_id INTEGER NOT NULL REFERENCES order_items (id) ON DELETE CASCADE,
+  option_name TEXT NOT NULL,
+  option_price INTEGER NOT NULL CHECK (option_price >= 0)
+);
