@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { config } from './config.js'
+import { connectionOptions } from './db.js'
 
 const { Client } = pg
 const schemaPath = path.join(
@@ -47,6 +48,11 @@ function databaseName(databaseUrl) {
   return name
 }
 
+function isLocal(databaseUrl) {
+  const host = new URL(databaseUrl).hostname
+  return host === 'localhost' || host === '127.0.0.1'
+}
+
 function adminUrl(databaseUrl) {
   const url = new URL(databaseUrl)
   url.pathname = '/postgres'
@@ -55,7 +61,7 @@ function adminUrl(databaseUrl) {
 
 async function ensureDatabase() {
   const name = databaseName(config.databaseUrl)
-  const client = new Client({ connectionString: adminUrl(config.databaseUrl) })
+  const client = new Client(connectionOptions(adminUrl(config.databaseUrl)))
   await client.connect()
   try {
     const existing = await client.query(
@@ -98,8 +104,10 @@ async function seed(client) {
 }
 
 async function main() {
-  await ensureDatabase()
-  const client = new Client({ connectionString: config.databaseUrl })
+  if (isLocal(config.databaseUrl)) {
+    await ensureDatabase()
+  }
+  const client = new Client(connectionOptions(config.databaseUrl))
   await client.connect()
   try {
     const schema = fs.readFileSync(schemaPath, 'utf8')
