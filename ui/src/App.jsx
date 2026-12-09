@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
+const apiBase = import.meta.env.VITE_API_BASE ?? ''
+
+function apiUrl(path) {
+  return `${apiBase}${path}`
+}
+
 const ORDER_STATUS = {
   received: '주문 접수',
   making: '제조 중',
@@ -339,7 +345,7 @@ function App() {
 
     async function loadMenus() {
       try {
-        const body = await readJson(await fetch('/api/menus'))
+        const body = await readJson(await fetch(apiUrl('/api/menus')))
         if (ignore) return
         setMenus(body)
         setSelectedOptions((current) => {
@@ -373,7 +379,7 @@ function App() {
 
     async function loadOrders() {
       try {
-        const body = await readJson(await fetch('/api/orders'))
+        const body = await readJson(await fetch(apiUrl('/api/orders')))
         if (!ignore) setOrders(body.map(toViewOrder))
       } catch (error) {
         if (!ignore) {
@@ -461,7 +467,7 @@ function App() {
     setNotice(null)
     try {
       const body = await readJson(
-        await fetch('/api/orders', {
+        await fetch(apiUrl('/api/orders'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -476,7 +482,7 @@ function App() {
       setCart([])
       setOrders((current) => [...current, toViewOrder(body)])
       setNotice({ type: 'success', message: '주문이 접수되었습니다.' })
-      const latestMenus = await readJson(await fetch('/api/menus'))
+      const latestMenus = await readJson(await fetch(apiUrl('/api/menus')))
       setMenus(latestMenus)
     } catch (error) {
       setNotice({
@@ -484,7 +490,7 @@ function App() {
         message: error.message || '주문에 실패했습니다.',
       })
       try {
-        setMenus(await readJson(await fetch('/api/menus')))
+        setMenus(await readJson(await fetch(apiUrl('/api/menus'))))
       } catch {
         // 재고 갱신에 실패해도 주문 오류 메시지를 유지한다.
       }
@@ -496,7 +502,7 @@ function App() {
   async function changeStock(menuId, delta) {
     try {
       const body = await readJson(
-        await fetch(`/api/menus/${menuId}/stock`, {
+        await fetch(apiUrl(`/api/menus/${menuId}/stock`), {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ delta }),
@@ -518,7 +524,7 @@ function App() {
   async function advanceOrder(orderId) {
     try {
       const body = await readJson(
-        await fetch(`/api/orders/${orderId}/status`, { method: 'PATCH' }),
+        await fetch(apiUrl(`/api/orders/${orderId}/status`), { method: 'PATCH' }),
       )
       const next = toViewOrder(body)
       setOrders((current) =>

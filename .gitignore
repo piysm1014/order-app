@@ -4,6 +4,7 @@ node_modules/
 # 비밀 정보
 .env
 .env.*
+!.env.production
 
 # 로그
 logs/
