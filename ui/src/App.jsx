@@ -21,6 +21,11 @@ const INITIAL_ORDERS = [
   },
 ]
 
+function createCartKey(menuId, options) {
+  const optionIds = options.map((option) => option.id).sort()
+  return [menuId, ...optionIds].join('-')
+}
+
 function formatOrderDate(date) {
   const month = date.getMonth() + 1
   const day = date.getDate()
@@ -31,10 +36,36 @@ function formatOrderDate(date) {
 
 function App() {
   const [currentPage, setCurrentPage] = useState('order')
+  const [cartItems, setCartItems] = useState([])
   const [stocks, setStocks] = useState(INITIAL_STOCKS)
   const [orders, setOrders] = useState(INITIAL_ORDERS)
 
-  const handlePlaceOrder = (cartItems) => {
+  const handleAddToCart = (menu, options) => {
+    const key = createCartKey(menu.id, options)
+    const unitPrice = menu.price + options.reduce((sum, option) => sum + option.price, 0)
+
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.key === key)
+      if (existing) {
+        return prev.map((item) =>
+          item.key === key ? { ...item, quantity: item.quantity + 1 } : item,
+        )
+      }
+      return [...prev, { key, menu, options, unitPrice, quantity: 1 }]
+    })
+  }
+
+  const handleUpdateCartQuantity = (key, delta) => {
+    setCartItems((prev) =>
+      prev
+        .map((item) =>
+          item.key === key ? { ...item, quantity: item.quantity + delta } : item,
+        )
+        .filter((item) => item.quantity > 0),
+    )
+  }
+
+  const handlePlaceOrder = () => {
     const totalPrice = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
     const newOrder = {
       id: Date.now(),
@@ -48,6 +79,7 @@ function App() {
       status: '주문 접수',
     }
     setOrders((prev) => [newOrder, ...prev])
+    setCartItems([])
   }
 
   const handleUpdateStock = (menuId, delta) => {
@@ -73,7 +105,12 @@ function App() {
     <div className="app">
       <Header currentPage={currentPage} onNavigate={setCurrentPage} />
       {currentPage === 'order' ? (
-        <OrderPage onPlaceOrder={handlePlaceOrder} />
+        <OrderPage
+          cartItems={cartItems}
+          onAddToCart={handleAddToCart}
+          onUpdateCartQuantity={handleUpdateCartQuantity}
+          onPlaceOrder={handlePlaceOrder}
+        />
       ) : (
         <AdminPage
           stocks={stocks}
