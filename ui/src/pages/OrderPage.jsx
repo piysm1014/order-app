@@ -8,7 +8,7 @@ function createCartKey(menuId, options) {
   return [menuId, ...optionIds].join('-')
 }
 
-function OrderPage() {
+function OrderPage({ onPlaceOrder }) {
   const [cartItems, setCartItems] = useState([])
 
   const handleAdd = (menu, options) => {
@@ -38,6 +38,7 @@ function OrderPage() {
 
   const handleOrder = () => {
     if (cartItems.length === 0) return
+    onPlaceOrder(cartItems)
     alert('주문이 완료되었습니다.')
     setCartItems([])
   }
