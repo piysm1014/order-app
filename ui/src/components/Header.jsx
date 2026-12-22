@@ -6,7 +6,7 @@ const NAV_ITEMS = [
 function Header({ currentPage, onNavigate }) {
   return (
     <header className="header">
-      <h1 className="header__logo">COZY</h1>
+      <h1 className="header__logo">COZY — 커피 주문 앱</h1>
       <nav className="header__nav">
         {NAV_ITEMS.map((item) => (
           <button
