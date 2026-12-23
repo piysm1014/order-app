@@ -1,46 +1,73 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Header from './components/Header'
 import OrderPage from './pages/OrderPage'
 import AdminPage from './pages/AdminPage'
-import { MENUS } from './data/menus'
+import {
+  advanceOrderStatus,
+  createOrder,
+  fetchMenus,
+  fetchOrders,
+  updateMenuStock,
+} from './api/client'
 import './App.css'
 
-const INITIAL_STOCKS = MENUS.slice(0, 3).map((menu) => ({
-  id: menu.id,
-  name: menu.name,
-  count: 10,
-}))
-
-const INITIAL_ORDERS = [
-  {
-    id: 1,
-    orderedAt: '7월 31일 13:00',
-    items: [{ name: '아메리카노(ICE)', options: [], quantity: 1 }],
-    totalPrice: 4000,
-    status: '주문 접수',
-  },
-]
-
 function createCartKey(menuId, options) {
-  const optionIds = options.map((option) => option.id).sort()
+  const optionIds = options.map((option) => option.id).sort((a, b) => a - b)
   return [menuId, ...optionIds].join('-')
 }
 
-function formatOrderDate(date) {
-  const month = date.getMonth() + 1
-  const day = date.getDate()
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${month}월 ${day}일 ${hours}:${minutes}`
+function getCartQuantity(cartItems, menuId) {
+  return cartItems
+    .filter((item) => item.menu.id === menuId)
+    .reduce((sum, item) => sum + item.quantity, 0)
 }
 
 function App() {
   const [currentPage, setCurrentPage] = useState('order')
   const [cartItems, setCartItems] = useState([])
-  const [stocks, setStocks] = useState(INITIAL_STOCKS)
-  const [orders, setOrders] = useState(INITIAL_ORDERS)
+  const [menus, setMenus] = useState([])
+  const [orders, setOrders] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  const loadMenus = useCallback(async () => {
+    setMenus(await fetchMenus())
+  }, [])
+
+  const loadOrders = useCallback(async () => {
+    setOrders(await fetchOrders())
+  }, [])
+
+  useEffect(() => {
+    let ignore = false
+    Promise.all([fetchMenus(), fetchOrders()])
+      .then(([menuData, orderData]) => {
+        if (ignore) return
+        setMenus(menuData)
+        setOrders(orderData)
+      })
+      .catch((err) => {
+        if (!ignore) setLoadError(err.message)
+      })
+      .finally(() => {
+        if (!ignore) setIsLoading(false)
+      })
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  const handleNavigate = (page) => {
+    setCurrentPage(page)
+    Promise.all([loadMenus(), loadOrders()]).catch((err) => setLoadError(err.message))
+  }
 
   const handleAddToCart = (menu, options) => {
+    if (getCartQuantity(cartItems, menu.id) + 1 > menu.stock) {
+      alert(`${menu.name}의 재고가 부족합니다. (남은 재고 ${menu.stock}개)`)
+      return
+    }
+
     const key = createCartKey(menu.id, options)
     const unitPrice = menu.price + options.reduce((sum, option) => sum + option.price, 0)
 
@@ -56,6 +83,15 @@ function App() {
   }
 
   const handleUpdateCartQuantity = (key, delta) => {
+    const target = cartItems.find((item) => item.key === key)
+    if (!target) return
+
+    const stock = menus.find((menu) => menu.id === target.menu.id)?.stock ?? target.menu.stock
+    if (delta > 0 && getCartQuantity(cartItems, target.menu.id) + delta > stock) {
+      alert(`${target.menu.name}의 재고가 부족합니다. (남은 재고 ${stock}개)`)
+      return
+    }
+
     setCartItems((prev) =>
       prev
         .map((item) =>
@@ -65,60 +101,80 @@ function App() {
     )
   }
 
-  const handlePlaceOrder = () => {
-    const totalPrice = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-    const newOrder = {
-      id: Date.now(),
-      orderedAt: formatOrderDate(new Date()),
-      items: cartItems.map((item) => ({
-        name: item.menu.name,
-        options: item.options,
-        quantity: item.quantity,
-      })),
-      totalPrice,
-      status: '주문 접수',
+  const handlePlaceOrder = async () => {
+    const items = cartItems.map((item) => ({
+      menuId: item.menu.id,
+      quantity: item.quantity,
+      optionIds: item.options.map((option) => option.id),
+    }))
+
+    try {
+      await createOrder(items)
+      setCartItems([])
+      alert('주문이 완료되었습니다.')
+    } catch (err) {
+      alert(err.message)
+    } finally {
+      await Promise.all([loadMenus(), loadOrders()]).catch((err) => setLoadError(err.message))
     }
-    setOrders((prev) => [newOrder, ...prev])
-    setCartItems([])
   }
 
-  const handleUpdateStock = (menuId, delta) => {
-    setStocks((prev) =>
-      prev.map((stock) =>
-        stock.id === menuId ? { ...stock, count: Math.max(0, stock.count + delta) } : stock,
-      ),
-    )
+  const handleUpdateStock = async (menuId, delta) => {
+    try {
+      const updated = await updateMenuStock(menuId, delta)
+      setMenus((prev) =>
+        prev.map((menu) => (menu.id === updated.id ? { ...menu, stock: updated.stock } : menu)),
+      )
+    } catch (err) {
+      alert(err.message)
+    }
   }
 
-  const handleAdvanceOrderStatus = (orderId) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order
-        if (order.status === '주문 접수') return { ...order, status: '제조 중' }
-        if (order.status === '제조 중') return { ...order, status: '제조 완료' }
-        return order
-      }),
-    )
+  const handleAdvanceOrderStatus = async (orderId) => {
+    try {
+      const updated = await advanceOrderStatus(orderId)
+      setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)))
+    } catch (err) {
+      alert(err.message)
+    }
   }
 
-  return (
-    <div className="app">
-      <Header currentPage={currentPage} onNavigate={setCurrentPage} />
-      {currentPage === 'order' ? (
+  const renderPage = () => {
+    if (isLoading) {
+      return <p className="status-message">메뉴를 불러오는 중입니다...</p>
+    }
+    if (loadError) {
+      return (
+        <p className="status-message status-message--error">
+          데이터를 불러오지 못했습니다. 서버가 실행 중인지 확인해 주세요. ({loadError})
+        </p>
+      )
+    }
+    if (currentPage === 'order') {
+      return (
         <OrderPage
+          menus={menus}
           cartItems={cartItems}
           onAddToCart={handleAddToCart}
           onUpdateCartQuantity={handleUpdateCartQuantity}
           onPlaceOrder={handlePlaceOrder}
         />
-      ) : (
-        <AdminPage
-          stocks={stocks}
-          orders={orders}
-          onUpdateStock={handleUpdateStock}
-          onAdvanceOrderStatus={handleAdvanceOrderStatus}
-        />
-      )}
+      )
+    }
+    return (
+      <AdminPage
+        menus={menus}
+        orders={orders}
+        onUpdateStock={handleUpdateStock}
+        onAdvanceOrderStatus={handleAdvanceOrderStatus}
+      />
+    )
+  }
+
+  return (
+    <div className="app">
+      <Header currentPage={currentPage} onNavigate={handleNavigate} />
+      {renderPage()}
     </div>
   )
 }

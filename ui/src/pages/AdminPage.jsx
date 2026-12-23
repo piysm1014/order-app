@@ -1,4 +1,4 @@
-import { formatPrice } from '../utils/format'
+import { formatOrderDate, formatPrice } from '../utils/format'
 
 function getStockStatus(count) {
   if (count === 0) return { label: '품절', className: 'is-soldout' }
@@ -18,7 +18,7 @@ function formatOrderItems(items) {
     .join(', ')
 }
 
-function AdminPage({ stocks, orders, onUpdateStock, onAdvanceOrderStatus }) {
+function AdminPage({ menus, orders, onUpdateStock, onAdvanceOrderStatus }) {
   const totalCount = orders.length
   const receivedCount = orders.filter((order) => order.status === '주문 접수').length
   const makingCount = orders.filter((order) => order.status === '제조 중').length
@@ -49,30 +49,30 @@ function AdminPage({ stocks, orders, onUpdateStock, onAdvanceOrderStatus }) {
       <section className="admin-card">
         <h2 className="admin-card__title">재고 현황</h2>
         <div className="stock-grid">
-          {stocks.map((stock) => {
-            const status = getStockStatus(stock.count)
+          {menus.map((menu) => {
+            const status = getStockStatus(menu.stock)
             return (
-              <article key={stock.id} className="stock-card">
+              <article key={menu.id} className="stock-card">
                 <div className="stock-card__header">
-                  <h3 className="stock-card__name">{stock.name}</h3>
+                  <h3 className="stock-card__name">{menu.name}</h3>
                   <span className={`stock-badge ${status.className}`}>{status.label}</span>
                 </div>
-                <p className="stock-card__count">{stock.count}개</p>
+                <p className="stock-card__count">{menu.stock}개</p>
                 <div className="stock-card__controls">
                   <button
                     type="button"
                     className="stock-card__button"
-                    aria-label={`${stock.name} 재고 증가`}
-                    onClick={() => onUpdateStock(stock.id, 1)}
+                    aria-label={`${menu.name} 재고 증가`}
+                    onClick={() => onUpdateStock(menu.id, 1)}
                   >
                     +
                   </button>
                   <button
                     type="button"
                     className="stock-card__button"
-                    aria-label={`${stock.name} 재고 감소`}
-                    onClick={() => onUpdateStock(stock.id, -1)}
-                    disabled={stock.count === 0}
+                    aria-label={`${menu.name} 재고 감소`}
+                    onClick={() => onUpdateStock(menu.id, -1)}
+                    disabled={menu.stock === 0}
                   >
                     -
                   </button>
@@ -91,7 +91,7 @@ function AdminPage({ stocks, orders, onUpdateStock, onAdvanceOrderStatus }) {
           <ul className="order-list">
             {orders.map((order) => (
               <li key={order.id} className="order-row">
-                <span className="order-row__time">{order.orderedAt}</span>
+                <span className="order-row__time">{formatOrderDate(order.orderedAt)}</span>
                 <span className="order-row__items">{formatOrderItems(order.items)}</span>
                 <span className="order-row__price">{formatPrice(order.totalPrice)}</span>
                 <div className="order-row__action">

@@ -1,18 +1,24 @@
+import { useState } from 'react'
 import MenuCard from '../components/MenuCard'
 import Cart from '../components/Cart'
-import { MENUS } from '../data/menus'
 
-function OrderPage({ cartItems, onAddToCart, onUpdateCartQuantity, onPlaceOrder }) {
-  const handleOrder = () => {
-    if (cartItems.length === 0) return
-    onPlaceOrder()
-    alert('주문이 완료되었습니다.')
+function OrderPage({ menus, cartItems, onAddToCart, onUpdateCartQuantity, onPlaceOrder }) {
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const handleOrder = async () => {
+    if (cartItems.length === 0 || isSubmitting) return
+    setIsSubmitting(true)
+    try {
+      await onPlaceOrder()
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <main className="order-page">
       <section className="menu-grid">
-        {MENUS.map((menu) => (
+        {menus.map((menu) => (
           <MenuCard key={menu.id} menu={menu} onAdd={onAddToCart} />
         ))}
       </section>
@@ -20,6 +26,7 @@ function OrderPage({ cartItems, onAddToCart, onUpdateCartQuantity, onPlaceOrder 
         items={cartItems}
         onUpdateQuantity={onUpdateCartQuantity}
         onOrder={handleOrder}
+        isSubmitting={isSubmitting}
       />
     </main>
   )
