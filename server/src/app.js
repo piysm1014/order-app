@@ -6,7 +6,23 @@ import ordersRouter from './routes/orders.js'
 
 const app = express()
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }))
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://order-app-frontend-7y67.onrender.com',
+  ...(process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',').map((o) => o.trim()) : []),
+]
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true)
+      } else {
+        callback(new Error('CORS 정책에 의해 차단되었습니다.'))
+      }
+    },
+  }),
+)
 app.use(express.json())
 
 app.get('/api/health', async (req, res) => {
